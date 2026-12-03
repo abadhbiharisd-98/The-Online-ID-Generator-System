@@ -21,14 +21,14 @@ if ($dbConnected) {
         $usersCount = (int)$r['cnt'];
     }
 
-    $qRecent = @$conn->query("SELECT `id`, `name`, `image_path`, `image_data`, `date_created` FROM `generated_id` ORDER BY `date_created` DESC, `id` DESC LIMIT 6");
+    $qRecent = @$conn->query("SELECT * FROM `generated_id` ORDER BY `date_created` DESC, `id` DESC LIMIT 6");
     if ($qRecent && $qRecent instanceof mysqli_result) {
         while ($row = $qRecent->fetch_assoc()) {
             $recentIds[] = $row;
         }
     }
 
-    $qTpl = @$conn->query("SELECT `id`, `name`, `width`, `height`, `image_data` FROM `id_format` ORDER BY `name` ASC LIMIT 6");
+    $qTpl = @$conn->query("SELECT * FROM `id_format` ORDER BY `name` ASC LIMIT 6");
     if ($qTpl && $qTpl instanceof mysqli_result) {
         while ($row = $qTpl->fetch_assoc()) {
             $templatesList[] = $row;
@@ -224,6 +224,9 @@ function dash_resolve_img($relPath, $imageData = '') {
                   </div>
                 </div>
                 <div class="ml-2 flex-shrink-0">
+                  <a href="<?php echo base_url ?>admin/index.php?page=templates/manage_template&id=<?php echo (int)$tpl['id']; ?>" class="btn btn-xs btn-info mr-1" title="Edit Template">
+                    <i class="fas fa-edit"></i>
+                  </a>
                   <a href="<?php echo base_url ?>admin/index.php?page=generate&template=<?php echo (int)$tpl['id']; ?>" class="btn btn-xs btn-success">
                     <i class="fas fa-magic mr-1"></i> Use Template
                   </a>

@@ -11,11 +11,16 @@
   <script>
     start_loader()
   </script>
-  <h1 class="text-center pb-4 mb-4 text-dark page-header"><?php echo $_settings->info('name') ?> <br> Admin Login</h1>
+  <h1 class="text-center pb-4 mb-4 text-dark page-header"><?php echo $_settings->info('name') ?: 'Online ID Generator System' ?> <br> Admin Login</h1>
 <div class="login-box">
   <!-- /.login-logo -->
   <div class="card card-primary">
     <div class="card-body">
+      <?php if (!$conn || !($conn instanceof mysqli) || $conn->connect_errno): ?>
+        <div class="alert alert-warning text-sm">
+          <strong>Database Not Connected:</strong> Please configure Aiven MySQL env vars (<code>DB_SERVER</code>, <code>DB_PORT</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code>, <code>DB_NAME</code>, <code>DB_SSL=true</code>) and run <a href="<?php echo base_url ?>db_setup.php" class="alert-link">db_setup.php</a>.
+        </div>
+      <?php endif; ?>
       <form id="login-frm" action="" method="post">
         <div class="input-group mb-3">
           <input type="text" class="form-control" name="username" placeholder="Username">

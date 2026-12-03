@@ -46,6 +46,11 @@ $(document).ready(function(){
 						_frm.prepend(_msg)
 						_frm.find('input').addClass('is-invalid')
 						$('[name="username"]').focus()
+					}else{
+						var _frm = $('#login-frm')
+						var errTxt = resp.msg ? resp.msg : 'Login failed. Please check database setup.'
+						var _msg = "<div class='alert alert-danger text-white err_msg'><i class='fa fa-exclamation-triangle'></i> " + errTxt + "</div>"
+						_frm.prepend(_msg)
 					}
 						end_loader()
 				}

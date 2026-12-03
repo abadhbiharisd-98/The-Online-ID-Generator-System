@@ -14,12 +14,21 @@ class SystemSettings extends DBConnection {
 	}
 
 	function load_system_info() {
-		if (!$this->conn || !($this->conn instanceof mysqli) || $this->conn->connect_errno) {
+		if (!$this->conn || !($this->conn instanceof mysqli) || $this->conn->connect_errno || $this->serverConnectedOnly) {
+			unset($_SESSION['system_info']);
+			return false;
+		}
+		// Ensure this database actually belongs to ID Generator (has generated_id table),
+		// preventing stale/foreign system_info (e.g. another app sharing defaultdb) from loading.
+		$chk = @$this->conn->query("SHOW TABLES LIKE 'generated_id'");
+		if (!$chk || !($chk instanceof mysqli_result) || $chk->num_rows === 0) {
+			unset($_SESSION['system_info']);
 			return false;
 		}
 		$sql = "SELECT * FROM system_info";
 		$qry = @$this->conn->query($sql);
 		if ($qry && $qry instanceof mysqli_result) {
+			$_SESSION['system_info'] = array();
 			while ($row = $qry->fetch_assoc()) {
 				$_SESSION['system_info'][$row['meta_field']] = $row['meta_value'];
 			}

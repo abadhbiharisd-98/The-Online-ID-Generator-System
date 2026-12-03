@@ -14,7 +14,9 @@ class DBConnection {
     private $sslCa;
 
     public $conn;
+    public $activeDatabase = '';
     public $connect_error_msg = '';
+    public $serverConnectedOnly = false;
 
     public function __construct() {
         // Initialize properties inside constructor for PHP 8.x compatibility
@@ -27,64 +29,94 @@ class DBConnection {
         $this->sslCa    = defined('DB_SSL_CA') ? DB_SSL_CA : (getenv('DB_SSL_CA') ?: '');
 
         if (!isset($this->conn)) {
-            // Prevent uncaught mysqli_sql_exception in PHP 8.1+
             mysqli_report(MYSQLI_REPORT_OFF);
 
-            $mysqli = mysqli_init();
+            $mysqli = $this->connectInternal($this->database);
+            // If configured database doesn't exist yet (1049), connect without DB so installer can create it
+            if (!$mysqli && stripos($this->connect_error_msg, 'Unknown database') !== false) {
+                $mysqli = $this->connectInternal('');
+                if ($mysqli) {
+                    $this->serverConnectedOnly = true;
+                    $this->connect_error_msg = '';
+                }
+            }
+
             if (!$mysqli) {
-                $this->connect_error_msg = 'mysqli_init() failed';
-                $this->conn = null;
-                return;
-            }
-
-            mysqli_options($mysqli, MYSQLI_OPT_CONNECT_TIMEOUT, 10);
-
-            $useSsl = in_array(strtolower((string) $this->ssl), array('1', 'true', 'yes', 'on', 'required'), true);
-            // Auto-enable SSL if connecting to Aiven Cloud host even if DB_SSL wasn't explicitly set
-            if (!$useSsl && stripos((string) $this->host, 'aivencloud.com') !== false) {
-                $useSsl = true;
-            }
-
-            $flags = 0;
-            if ($useSsl) {
-                $caPath = (!empty($this->sslCa) && is_file($this->sslCa)) ? $this->sslCa : null;
-                $mysqli->ssl_set(null, null, $caPath, null, null);
-                $flags = MYSQLI_CLIENT_SSL;
-                if ($caPath === null && defined('MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT')) {
-                    $flags |= MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT;
-                }
-                if ($caPath === null && defined('MYSQLI_OPT_SSL_VERIFY_SERVER_CERT')) {
-                    @mysqli_options($mysqli, MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, false);
-                }
-            }
-
-            $connected = false;
-            try {
-                $connected = @$mysqli->real_connect(
-                    $this->host,
-                    $this->username,
-                    $this->password,
-                    $this->database,
-                    $this->port,
-                    null,
-                    $flags
-                );
-            } catch (\Throwable $e) {
-                $this->connect_error_msg = $e->getMessage();
-                $connected = false;
-            }
-
-            if (!$connected || $mysqli->connect_errno) {
-                if (empty($this->connect_error_msg)) {
-                    $this->connect_error_msg = $mysqli->connect_error ?: 'Cannot connect to database server';
-                }
                 $this->conn = null;
                 return;
             }
 
             @$mysqli->set_charset('utf8mb4');
+            $this->activeDatabase = $this->serverConnectedOnly ? '' : $this->database;
+
+            // If DB_NAME is 'defaultdb' (shared Aiven DB), prefer dedicated 'id_generator_db' if present
+            // so other apps in 'defaultdb' (e.g. Car Driving School) are never overwritten or loaded.
+            if ($this->database === 'defaultdb' && !$this->serverConnectedOnly) {
+                $chkDb = @$mysqli->query("SHOW TABLES FROM `id_generator_db` LIKE 'generated_id'");
+                if ($chkDb && $chkDb instanceof mysqli_result && $chkDb->num_rows > 0) {
+                    if (@$mysqli->select_db('id_generator_db')) {
+                        $this->activeDatabase = 'id_generator_db';
+                    }
+                }
+            }
+
             $this->conn = $mysqli;
         }
+    }
+
+    private function connectInternal($dbName) {
+        $this->connect_error_msg = '';
+        $mysqli = mysqli_init();
+        if (!$mysqli) {
+            $this->connect_error_msg = 'mysqli_init() failed';
+            return null;
+        }
+
+        mysqli_options($mysqli, MYSQLI_OPT_CONNECT_TIMEOUT, 10);
+
+        $useSsl = in_array(strtolower((string) $this->ssl), array('1', 'true', 'yes', 'on', 'required'), true);
+        if (!$useSsl && stripos((string) $this->host, 'aivencloud.com') !== false) {
+            $useSsl = true;
+        }
+
+        $flags = 0;
+        if ($useSsl) {
+            $caPath = (!empty($this->sslCa) && is_file($this->sslCa)) ? $this->sslCa : null;
+            $mysqli->ssl_set(null, null, $caPath, null, null);
+            $flags = MYSQLI_CLIENT_SSL;
+            if ($caPath === null && defined('MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT')) {
+                $flags |= MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT;
+            }
+            if ($caPath === null && defined('MYSQLI_OPT_SSL_VERIFY_SERVER_CERT')) {
+                @mysqli_options($mysqli, MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, false);
+            }
+        }
+
+        $connected = false;
+        try {
+            $connected = @$mysqli->real_connect(
+                $this->host,
+                $this->username,
+                $this->password,
+                $dbName,
+                $this->port,
+                null,
+                $flags
+            );
+        } catch (\Throwable $e) {
+            $this->connect_error_msg = $e->getMessage();
+            $connected = false;
+        }
+
+        if (!$connected || $mysqli->connect_errno) {
+            if (empty($this->connect_error_msg)) {
+                $this->connect_error_msg = $mysqli->connect_error ?: 'Cannot connect to database server';
+            }
+            @$mysqli->close();
+            return null;
+        }
+
+        return $mysqli;
     }
 
     public function __destruct() {

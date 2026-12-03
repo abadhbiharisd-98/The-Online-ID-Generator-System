@@ -16,7 +16,7 @@ services:
       - key: DB_PASSWORD
         sync: false
       - key: DB_NAME
-        value: "defaultdb"
+        value: "id_generator_db"
       - key: DB_SSL
         value: "true"
       - key: BASE_URL

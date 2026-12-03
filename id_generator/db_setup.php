@@ -8,24 +8,29 @@ $connectError = $db->connect_error_msg;
 
 $expectedTables = array('generated_id', 'id_format', 'system_info', 'users');
 $sqlFilePath = __DIR__ . '/database/id_generator_db.sql';
+$preferredDedicatedDb = 'id_generator_db';
 
 /**
  * Inspect database connection, SSL status, tables, and admin user.
  */
-function inspectDatabaseState($conn, $connectError, $expectedTables) {
+function inspectDatabaseState($conn, $dbObj, $connectError, $expectedTables, $preferredDedicatedDb) {
+    $activeDb = ($dbObj && !empty($dbObj->activeDatabase)) ? $dbObj->activeDatabase : DB_NAME;
     $state = array(
-        'status'         => 'error',
-        'db_connected'   => false,
-        'ssl_enabled'    => false,
-        'ssl_cipher'     => '',
-        'server_version' => '',
-        'host'           => DB_SERVER,
-        'port'           => DB_PORT,
-        'database'       => DB_NAME,
-        'tables_ready'   => false,
-        'tables'         => array(),
-        'admin_exists'   => false,
-        'error'          => $connectError,
+        'status'              => 'error',
+        'db_connected'        => false,
+        'ssl_enabled'         => false,
+        'ssl_cipher'          => '',
+        'server_version'      => '',
+        'host'                => DB_SERVER,
+        'port'                => DB_PORT,
+        'configured_database' => DB_NAME,
+        'database'            => $activeDb,
+        'foreign_db_detected' => false,
+        'foreign_app_name'    => '',
+        'tables_ready'        => false,
+        'tables'              => array(),
+        'admin_exists'        => false,
+        'error'               => $connectError,
     );
 
     if (!$conn || !($conn instanceof mysqli) || $conn->connect_errno) {
@@ -43,6 +48,15 @@ function inspectDatabaseState($conn, $connectError, $expectedTables) {
             $state['ssl_enabled'] = true;
             $state['ssl_cipher'] = $sslRow['Value'];
         }
+    }
+
+    // If no DB selected yet (e.g. id_generator_db hasn't been created yet), inspect cleanly
+    if ($dbObj && $dbObj->serverConnectedOnly) {
+        foreach ($expectedTables as $tbl) {
+            $state['tables'][$tbl] = array('exists' => false, 'rows' => null);
+        }
+        $state['status'] = 'needs_import';
+        return $state;
     }
 
     $allExist = true;
@@ -67,14 +81,24 @@ function inspectDatabaseState($conn, $connectError, $expectedTables) {
     }
     $state['tables_ready'] = $allExist;
 
-    if (!empty($state['tables']['users']['exists'])) {
+    // Detect if current DB has another app's system_info (e.g. Car Driving School in defaultdb)
+    if (!empty($state['tables']['system_info']['exists']) && empty($state['tables']['generated_id']['exists'])) {
+        $state['foreign_db_detected'] = true;
+        $nameQry = @$conn->query("SELECT meta_value FROM `system_info` WHERE meta_field = 'name' LIMIT 1");
+        if ($nameQry && $nameQry instanceof mysqli_result && $nameQry->num_rows > 0) {
+            $nameRow = $nameQry->fetch_assoc();
+            $state['foreign_app_name'] = isset($nameRow['meta_value']) ? $nameRow['meta_value'] : '';
+        }
+    }
+
+    if (!empty($state['tables']['users']['exists']) && !$state['foreign_db_detected']) {
         $admQry = @$conn->query("SELECT id, username, type FROM `users` WHERE username = 'admin' LIMIT 1");
         if ($admQry && $admQry instanceof mysqli_result && $admQry->num_rows > 0) {
             $state['admin_exists'] = true;
         }
     }
 
-    $state['status'] = ($state['db_connected'] && $state['tables_ready'] && $state['admin_exists']) ? 'ok' : 'needs_import';
+    $state['status'] = ($state['db_connected'] && $state['tables_ready'] && $state['admin_exists'] && !$state['foreign_db_detected']) ? 'ok' : 'needs_import';
     return $state;
 }
 
@@ -93,7 +117,6 @@ function splitSqlStatements($sql) {
         $ch = $sql[$i];
         $next = ($i + 1 < $len) ? $sql[$i + 1] : '';
 
-        // Line comments (-- or #) outside quotes
         if (!$inSingle && !$inDouble && !$inBacktick) {
             if (($ch === '-' && $next === '-' && ($i + 2 >= $len || $sql[$i + 2] === ' ' || $sql[$i + 2] === "\t" || $sql[$i + 2] === "\r" || $sql[$i + 2] === "\n")) || $ch === '#') {
                 while ($i < $len && $sql[$i] !== "\n") {
@@ -101,18 +124,16 @@ function splitSqlStatements($sql) {
                 }
                 continue;
             }
-            // Block comments /* ... */ (skip both regular and conditional comments like /*!40101 ... */)
             if ($ch === '/' && $next === '*') {
                 $i += 2;
                 while ($i + 1 < $len && !($sql[$i] === '*' && $sql[$i + 1] === '/')) {
                     $i++;
                 }
-                $i++; // skip '/'
+                $i++;
                 continue;
             }
         }
 
-        // Handle string quotes & escapes
         if ($ch === '\\' && ($inSingle || $inDouble)) {
             $buffer .= $ch;
             if ($i + 1 < $len) {
@@ -123,7 +144,6 @@ function splitSqlStatements($sql) {
         }
 
         if ($ch === "'" && !$inDouble && !$inBacktick) {
-            // Handle SQL doubled single-quote '' inside single-quoted string
             if ($inSingle && $next === "'") {
                 $buffer .= "''";
                 $i++;
@@ -177,12 +197,10 @@ function splitSqlStatements($sql) {
 function normalizeStatementForAiven($stmt) {
     $upper = strtoupper(ltrim($stmt));
 
-    // Skip transaction wrappers from phpMyAdmin dumps (DDL causes implicit commit anyway)
     if (preg_match('/^(SET\s+SQL_MODE|SET\s+AUTOCOMMIT|START\s+TRANSACTION|COMMIT|SET\s+time_zone)/i', $upper)) {
         return null;
     }
 
-    // Ensure CREATE TABLE includes PRIMARY KEY (`id`) inline for Aiven MySQL 8
     if (preg_match('/^CREATE\s+TABLE\s+`?([a-zA-Z0-9_]+)`?/i', $stmt)) {
         if (stripos($stmt, 'PRIMARY KEY') === false && preg_match('/`id`\s+int/i', $stmt)) {
             $stmt = preg_replace(
@@ -198,10 +216,10 @@ function normalizeStatementForAiven($stmt) {
     return $stmt;
 }
 
-// Health check JSON endpoint (used by Render & verification)
+// Health check JSON endpoint
 if (isset($_GET['health'])) {
     header('Content-Type: application/json; charset=utf-8');
-    $state = inspectDatabaseState($conn, $connectError, $expectedTables);
+    $state = inspectDatabaseState($conn, $db, $connectError, $expectedTables, $preferredDedicatedDb);
     echo json_encode($state, JSON_PRETTY_PRINT);
     exit;
 }
@@ -210,6 +228,7 @@ $importResult = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'import') {
     $importResult = array(
         'success'   => false,
+        'target_db' => '',
         'executed'  => 0,
         'skipped'   => 0,
         'warnings'  => array(),
@@ -221,54 +240,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     } elseif (!is_file($sqlFilePath)) {
         $importResult['error'] = 'SQL dump file not found at database/id_generator_db.sql';
     } else {
-        $rawSql = file_get_contents($sqlFilePath);
-        $statements = splitSqlStatements($rawSql);
-
-        @$conn->query("SET FOREIGN_KEY_CHECKS = 0");
-        @$conn->query("SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO'");
-        @$conn->query("SET SESSION sql_require_primary_key = 0");
-
-        if (!empty($_POST['drop_existing'])) {
-            foreach (array_reverse($expectedTables) as $tbl) {
-                @$conn->query("DROP TABLE IF EXISTS `{$tbl}`");
-            }
+        $targetMode = isset($_POST['target_db']) ? $_POST['target_db'] : 'dedicated';
+        $targetDbName = ($targetMode === 'current' && !$db->serverConnectedOnly) ? $db->activeDatabase : $preferredDedicatedDb;
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $targetDbName)) {
+            $targetDbName = $preferredDedicatedDb;
         }
+        $importResult['target_db'] = $targetDbName;
 
-        $fatalErr = '';
-        foreach ($statements as $rawStmt) {
-            $stmt = normalizeStatementForAiven($rawStmt);
-            if ($stmt === null) {
-                $importResult['skipped']++;
-                continue;
+        $dbCreated = @$conn->query("CREATE DATABASE IF NOT EXISTS `{$targetDbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        if (!$dbCreated || !@$conn->select_db($targetDbName)) {
+            $importResult['error'] = "Unable to create/select database `{$targetDbName}`: " . $conn->error;
+        } else {
+            $db->activeDatabase = $targetDbName;
+            $db->serverConnectedOnly = false;
+
+            $rawSql = file_get_contents($sqlFilePath);
+            $statements = splitSqlStatements($rawSql);
+
+            @$conn->query("SET FOREIGN_KEY_CHECKS = 0");
+            @$conn->query("SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO'");
+            @$conn->query("SET SESSION sql_require_primary_key = 0");
+
+            if (!empty($_POST['drop_existing'])) {
+                foreach (array_reverse($expectedTables) as $tbl) {
+                    @$conn->query("DROP TABLE IF EXISTS `{$tbl}`");
+                }
             }
 
-            $ok = @$conn->query($stmt);
-            if (!$ok) {
-                $errno = $conn->errno;
-                $err = $conn->error;
-                // Ignore harmless duplicate key/row errors on idempotent re-runs
-                if (in_array($errno, array(1068, 1062, 1050), true)) {
-                    $importResult['warnings'][] = "Skipped ({$errno}): {$err}";
+            $fatalErr = '';
+            foreach ($statements as $rawStmt) {
+                $stmt = normalizeStatementForAiven($rawStmt);
+                if ($stmt === null) {
                     $importResult['skipped']++;
                     continue;
                 }
-                $fatalErr = "SQL Error ({$errno}): {$err}";
-                break;
+
+                $ok = @$conn->query($stmt);
+                if (!$ok) {
+                    $errno = $conn->errno;
+                    $err = $conn->error;
+                    if (in_array($errno, array(1068, 1062, 1050), true)) {
+                        $importResult['warnings'][] = "Skipped ({$errno}): {$err}";
+                        $importResult['skipped']++;
+                        continue;
+                    }
+                    $fatalErr = "SQL Error ({$errno}): {$err}";
+                    break;
+                }
+                $importResult['executed']++;
             }
-            $importResult['executed']++;
-        }
 
-        @$conn->query("SET FOREIGN_KEY_CHECKS = 1");
+            @$conn->query("SET FOREIGN_KEY_CHECKS = 1");
 
-        if ($fatalErr !== '') {
-            $importResult['error'] = $fatalErr;
-        } else {
-            $importResult['success'] = true;
+            if ($fatalErr !== '') {
+                $importResult['error'] = $fatalErr;
+            } else {
+                $importResult['success'] = true;
+            }
         }
     }
 }
 
-$state = inspectDatabaseState($conn, $connectError, $expectedTables);
+$state = inspectDatabaseState($conn, $db, $connectError, $expectedTables, $preferredDedicatedDb);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -325,10 +358,20 @@ $state = inspectDatabaseState($conn, $connectError, $expectedTables);
         </div>
 
         <div class="card-body">
+            <?php if ($state['foreign_db_detected']): ?>
+                <div class="alert alert-warning">
+                    <h5><i class="fas fa-exclamation-triangle mr-1"></i> Another Project Database Detected in <code><?php echo htmlspecialchars($state['database']); ?></code></h5>
+                    <p class="mb-0">
+                        Current database contains <strong><?php echo htmlspecialchars($state['foreign_app_name'] ?: 'another app'); ?></strong>.
+                        Click <strong>1-Click Import SQL Dump</strong> below to create a dedicated <code><?php echo htmlspecialchars($preferredDedicatedDb); ?></code> database without deleting your other app's data!
+                    </p>
+                </div>
+            <?php endif; ?>
+
             <?php if ($importResult !== null): ?>
                 <?php if ($importResult['success']): ?>
                     <div class="alert alert-success">
-                        <h5><i class="fas fa-check-circle mr-1"></i> Database Import Successful!</h5>
+                        <h5><i class="fas fa-check-circle mr-1"></i> Database Import Successful into <code><?php echo htmlspecialchars($importResult['target_db']); ?></code>!</h5>
                         <p class="mb-1">Executed <strong><?php echo (int)$importResult['executed']; ?></strong> SQL statements (skipped <?php echo (int)$importResult['skipped']; ?>).</p>
                         <?php if (!empty($importResult['warnings'])): ?>
                             <small class="d-block text-muted">Notes: <?php echo htmlspecialchars(implode(' | ', $importResult['warnings'])); ?></small>
@@ -359,8 +402,8 @@ $state = inspectDatabaseState($conn, $connectError, $expectedTables);
                             </td>
                         </tr>
                         <tr>
-                            <th>Host / Port / DB</th>
-                            <td><code><?php echo htmlspecialchars(DB_SERVER); ?></code> : <code><?php echo (int)DB_PORT; ?></code> / <code><?php echo htmlspecialchars(DB_NAME); ?></code></td>
+                            <th>Host / Port / Active DB</th>
+                            <td><code><?php echo htmlspecialchars(DB_SERVER); ?></code> : <code><?php echo (int)DB_PORT; ?></code> / <code><?php echo htmlspecialchars($state['database'] ?: $preferredDedicatedDb); ?></code></td>
                         </tr>
                         <tr>
                             <th>SSL Encryption</th>
@@ -422,11 +465,12 @@ $state = inspectDatabaseState($conn, $connectError, $expectedTables);
             </div>
 
             <div class="d-flex flex-wrap justify-content-between align-items-center pt-2 border-top">
-                <form method="post" action="" class="d-flex align-items-center mb-2">
+                <form method="post" action="" class="d-flex flex-wrap align-items-center mb-2">
                     <input type="hidden" name="action" value="import">
+                    <input type="hidden" name="target_db" value="dedicated">
                     <div class="custom-control custom-checkbox mr-3">
                         <input type="checkbox" class="custom-control-input" id="drop_existing" name="drop_existing" value="1">
-                        <label class="custom-control-label" for="drop_existing">Clean Re-import (Drop existing tables)</label>
+                        <label class="custom-control-label" for="drop_existing">Clean Re-import into <code><?php echo htmlspecialchars($preferredDedicatedDb); ?></code></label>
                     </div>
                     <button type="submit" class="btn btn-primary" <?php echo !$state['db_connected'] ? 'disabled' : ''; ?>>
                         <i class="fas fa-cloud-upload-alt mr-1"></i> 1-Click Import SQL Dump
@@ -437,7 +481,7 @@ $state = inspectDatabaseState($conn, $connectError, $expectedTables);
                     <a href="<?php echo base_url; ?>db_setup.php?health=1" target="_blank" class="btn btn-outline-secondary mr-2">
                         <i class="fas fa-code mr-1"></i> JSON Health
                     </a>
-                    <?php if ($state['tables_ready'] && $state['admin_exists']): ?>
+                    <?php if ($state['tables_ready'] && $state['admin_exists'] && !$state['foreign_db_detected']): ?>
                         <a href="<?php echo base_url; ?>admin/login.php" class="btn btn-success">
                             <i class="fas fa-sign-in-alt mr-1"></i> Go to Admin Login
                         </a>

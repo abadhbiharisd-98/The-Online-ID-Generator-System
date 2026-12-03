@@ -1,0 +1,37 @@
+DirectorySlash Off
+<IfModule mod_headers.c>
+    Header set Access-Control-Allow-Origin "*"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block direct web access to .original backup files
+    RewriteRule \.original$ - [F,L]
+
+    # Detect external protocol behind Render reverse proxy
+    RewriteCond %{HTTP:X-Forwarded-Proto} =https [OR]
+    RewriteCond %{HTTPS} =on
+    RewriteRule ^ - [E=PROTO:https]
+    RewriteCond %{ENV:PROTO} ^$
+    RewriteRule ^ - [E=PROTO:http]
+
+    # Strip internal Render port :10000 if present in HTTP_HOST
+    RewriteCond %{HTTP_HOST} ^(.+?)(?::10000)?$
+    RewriteRule ^ - [E=CLEAN_HOST:%1]
+
+    # Smart port-stripping trailing slash redirect for directories (excluding already slashed)
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteCond %{REQUEST_URI} !/$
+    RewriteRule ^(.*)$ %{ENV:PROTO}://%{ENV:CLEAN_HOST}/$1/ [R=301,L]
+
+    # Serve directory index.php internally without Apache mod_dir :10000 redirect
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteCond %{REQUEST_FILENAME}/index.php -f
+    RewriteRule ^(.*)/$ $1/index.php [L]
+
+    # Front-controller fallback
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ index.php?page=$1 [QSA,L]
+</IfModule>

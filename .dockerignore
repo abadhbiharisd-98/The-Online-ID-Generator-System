@@ -1,0 +1,9 @@
+.git
+.gitignore
+**/*.original
+*.original
+README.md
+Dockerfile
+start.sh
+render.yaml
+.dockerignore

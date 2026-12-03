@@ -103,6 +103,10 @@
           $('.nav-link.nav-'+page).parent().addClass('menu-open')
         }
 
+      }else if(page.indexOf('templates') === 0){
+        $('.nav-link.nav-templates').addClass('active')
+      }else if(page.indexOf('generate') === 0 && page !== 'generate_list'){
+        $('.nav-link.nav-generate').addClass('active')
       }
      
     })

@@ -88,7 +88,7 @@ if(isset($_GET['id']) && isset($conn) && $conn instanceof mysqli){
 	</div>
 	<div class="card-footer">
 		<button class="btn btn-info rounded-0" type="button" id="save-generated">Save</button>
-		<a class="btn btn-dark rounded-0" href="./">Cancel</a>
+		<a class="btn btn-dark rounded-0" href="<?php echo base_url ?>admin/index.php">Cancel</a>
 	</div>
 </div>
 <script>
@@ -107,11 +107,11 @@ if(isset($_GET['id']) && isset($conn) && $conn instanceof mysqli){
 	}
 	$(document).ready(function(){
 		$('#save-generated').click(function(){
-			uni_modal("File Name","generate/id_name.php<?php echo isset($meta['name']) ? "?name=".$meta['name'] :"" ?>")
+			uni_modal("File Name",_base_url_+"admin/generate/id_name.php<?php echo isset($meta['name']) ? "?name=".urlencode($meta['name']) :"" ?>")
 		})
 		if('<?php echo isset($_GET["template"]) ?>' != 1 && '<?php echo isset($_GET["id"]) ?>' != 1 ){
 			setTimeout(() => {
-				uni_modal("SELECT TEMPLATE","generate/select_template.php")
+				uni_modal("SELECT TEMPLATE",_base_url_+"admin/generate/select_template.php")
 			}, 250);
 		}else{
 			$('.field-item[data-type="textfield"]').each(function(){
@@ -160,16 +160,20 @@ if(isset($_GET['id']) && isset($conn) && $conn instanceof mysqli){
 						img.attr('src',resp.generated_url)
 						el.append(img)
 					var nw = window.open("","_blank","width=1200,height=800")
+					if(nw){
 						nw.document.write(el.html())
 						nw.document.close()
 						setTimeout(() => {
 							nw.print()
 							setTimeout(() => {
 								nw.close()
-								location.href = './?page=generate/list';
+								location.href = _base_url_ + 'admin/index.php?page=generate/list';
 								end_loader();
 							}, 200);
 						}, 200);
+					}else{
+						location.href = _base_url_ + 'admin/index.php?page=generate/list';
+					}
 					
 				}else if(resp.status == 'failed' && !!resp.msg){
 					var el = $('<div>')

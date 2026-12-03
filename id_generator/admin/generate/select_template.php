@@ -37,7 +37,7 @@ if(isset($_GET['id']) && $_GET['id'] > 0 && isset($conn) && $conn instanceof mys
             </div>
             <div class="form-group d-flex justify-content-end">
                     <button class="btn btn-info btn-sm round-0 mr-2">Go</button>
-                    <a class="btn btn-dark btn-sm round-0" href="./">Cancel</a>
+                    <a class="btn btn-dark btn-sm round-0" href="<?php echo base_url ?>admin/index.php">Cancel</a>
             </div>
     </form>
 </div>
@@ -46,7 +46,7 @@ if(isset($_GET['id']) && $_GET['id'] > 0 && isset($conn) && $conn instanceof mys
          $('.select2').select2()
         $('#update-status-form').submit(function(e){
 			e.preventDefault();
-            location.replace('./?page=generate&template='+$('#id').val())
+            location.replace(_base_url_ + 'admin/index.php?page=generate&template='+$('#id').val())
 		})
     })
 </script>

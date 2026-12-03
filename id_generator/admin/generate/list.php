@@ -20,7 +20,7 @@
 	<div class="card-header">
 		<h3 class="card-title">List of Generated ID</h3>
 		<div class="card-tools">
-			<a href="?page=generate" class="btn btn-flat btn-primary"><span class="fas fa-plus"></span>  Create New</a>
+			<a href="<?php echo base_url ?>admin/index.php?page=generate" class="btn btn-flat btn-primary"><span class="fas fa-plus"></span>  Create New</a>
 		</div>
 	</div>
 	<div class="card-body">
@@ -35,7 +35,7 @@
 						<div class="card">
 							<img src="<?php echo validate_image($row['image_path']) ?>" alt="" class="img-top img-template img-fluid">
 							<div class="card-body">
-								<a href="?page=generate/index&id=<?php echo $row['id'] ?>">
+								<a href="<?php echo base_url ?>admin/index.php?page=generate/index&id=<?php echo $row['id'] ?>">
 									<h5><?php echo $row['name'] ?></h5>
 								</a>
 								<div class="d-flex justify-content-end">
@@ -64,6 +64,7 @@
 						img.attr('src',path)
 						el.append(img)
 					var nw = window.open("","_blank","width=1200,height=800")
+					if(nw){
 						nw.document.write(el.html())
 						nw.document.close()
 						setTimeout(() => {
@@ -73,6 +74,10 @@
 								end_loader();
 							}, 200);
 						}, 200);
+					}else{
+						alert_toast("Please allow popups to print ID.", "warning");
+						end_loader();
+					}
         })
 		
 	})

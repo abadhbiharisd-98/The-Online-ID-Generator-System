@@ -36,7 +36,7 @@ Class Master extends DBConnection {
 			}
 		}
 		if(empty($id)){
-			$sql = "INSERT INTO `id_format` set $data ";
+			$sql = "INSERT INTO `id_format` set $data, `img_src` = '' ";
 		}else{
 			$id = $this->conn->real_escape_string($id);
 			$sql = "UPDATE `id_format` set $data where id = '{$id}' ";
@@ -53,7 +53,12 @@ Class Master extends DBConnection {
 				$decoded = base64_decode(str_replace(' ','+',$parts[1]));
 				$img = @imagecreatefromstring($decoded);
 				if ($img !== false) {
-					$img = imagescale($img , ($width * 96), ($height * 96));
+					$wPx = max(1, (int)round((float)($width ?? 2.5) * 96));
+					$hPx = max(1, (int)round((float)($height ?? 3.5) * 96));
+					$scaled = @imagescale($img, $wPx, $hPx);
+					if ($scaled !== false) {
+						$img = $scaled;
+					}
 					if (!is_dir(base_app.'uploads/templates')) {
 						@mkdir(base_app.'uploads/templates', 0775, true);
 					}
@@ -113,7 +118,7 @@ Class Master extends DBConnection {
 			exit;
 		}
 		if(empty($id)){
-			$sql = "INSERT INTO `generated_id` set {$data} ";
+			$sql = "INSERT INTO `generated_id` set {$data}, `image_path` = '' ";
 		}else{
 			$sql = "UPDATE `generated_id` set {$data} where id = '{$idInt}' ";
 		}

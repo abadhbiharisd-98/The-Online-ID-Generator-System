@@ -116,7 +116,7 @@ if(isset($_GET['id']) && $_GET['id'] > 0 && isset($conn) && $conn instanceof mys
 			<div class="col-md-12">
 				<div class="row">
 					<button class="btn btn-sm btn-primary mr-2" form="template-form">Save</button>
-					<a class="btn btn-sm btn-secondary" href="./?page=templates">Cancel</a>
+					<a class="btn btn-sm btn-secondary" href="<?php echo base_url ?>admin/index.php?page=templates">Cancel</a>
 				</div>
 			</div>
 		</div>
@@ -190,7 +190,7 @@ if(isset($_GET['id']) && $_GET['id'] > 0 && isset($conn) && $conn instanceof mys
 				},
 			success:function(resp){
 				if(typeof resp =='object' && resp.status == 'success'){
-					location.href = './?page=templates';
+					location.href = _base_url_ + 'admin/index.php?page=templates';
 				}else if(resp.status == 'failed' && !!resp.msg){
 					var el = $('<div>')
 						el.addClass("alert alert-danger err-msg").text(resp.msg)

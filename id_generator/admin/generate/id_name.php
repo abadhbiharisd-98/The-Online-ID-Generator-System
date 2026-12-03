@@ -1,14 +1,14 @@
 <?php
 require_once('../../config.php');
-if(isset($_GET['id']) && $_GET['id'] > 0){
-    $qry = $conn->query("SELECT l.*,concat(u.lastname,' ',u.firstname,' ',u.middlename) as `name`,lt.code,lt.name as lname from `leave_applications` l inner join `users` u on l.user_id=u.id inner join `leave_types` lt on lt.id = l.leave_type_id  where l.id = '{$_GET['id']}' ");
-    if($qry->num_rows > 0){
+if(isset($_GET['id']) && $_GET['id'] > 0 && isset($conn) && $conn instanceof mysqli){
+    $qry = @$conn->query("SELECT l.*,concat(u.lastname,' ',u.firstname,' ',u.middlename) as `name`,lt.code,lt.name as lname from `leave_applications` l inner join `users` u on l.user_id=u.id inner join `leave_types` lt on lt.id = l.leave_type_id  where l.id = '{$_GET['id']}' ");
+    if($qry && $qry instanceof mysqli_result && $qry->num_rows > 0){
         foreach($qry->fetch_assoc() as $k => $v){
             $$k=$v;
         }
     }
-    $lt_qry = $conn->query("SELECT meta_value FROM `employee_meta` where user_id = '{$user_id}' and meta_field = 'employee_id' ");
-    $employee_id = ($lt_qry->num_rows > 0) ? $lt_qry->fetch_array()['meta_value'] : "N/A";
+    $lt_qry = isset($user_id) ? @$conn->query("SELECT meta_value FROM `employee_meta` where user_id = '{$user_id}' and meta_field = 'employee_id' ") : false;
+    $employee_id = ($lt_qry && $lt_qry instanceof mysqli_result && $lt_qry->num_rows > 0) ? $lt_qry->fetch_array()['meta_value'] : "N/A";
 }
 ?>
 <style>

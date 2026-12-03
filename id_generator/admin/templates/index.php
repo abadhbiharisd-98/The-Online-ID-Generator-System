@@ -20,7 +20,7 @@
 	<div class="card-header">
 		<h3 class="card-title">List of Templates</h3>
 		<div class="card-tools">
-			<a href="?page=templates/manage_template" class="btn btn-flat btn-primary"><span class="fas fa-plus"></span>  Create New Template</a>
+			<a href="<?php echo base_url ?>admin/index.php?page=templates/manage_template" class="btn btn-flat btn-primary"><span class="fas fa-plus"></span>  Create New Template</a>
 		</div>
 	</div>
 	<div class="card-body">
@@ -35,7 +35,7 @@
 						<div class="card">
 							<img src="<?php echo validate_image('uploads/templates/template_'.$row['id'].'.png') ?>" alt="" class="img-top img-template img-fluid">
 							<div class="card-body">
-								<a href="?page=templates/manage_template&id=<?php echo $row['id'] ?>">
+								<a href="<?php echo base_url ?>admin/index.php?page=templates/manage_template&id=<?php echo $row['id'] ?>">
 									<h5><?php echo $row['name'] ?></h5>
 								</a>
 								<div class="d-flex justify-content-end">

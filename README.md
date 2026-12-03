@@ -6,10 +6,10 @@ A PHP 8.2 & MySQLi web application for designing ID card templates, generating p
 
 ## Live Application & Endpoints
 
-- **Live App URL:** `https://online-id-generator-system.onrender.com` *(update after Render service creation if custom service name is used)*
-- **Admin Login Page:** `/admin/login.php`
-- **1-Click DB Setup & Importer:** `/db_setup.php`
-- **Database Health Check (JSON):** `/db_setup.php?health=1`
+- **Live App URL:** `https://the-online-id-generator-system.onrender.com/`
+- **Admin Login Page:** `https://the-online-id-generator-system.onrender.com/admin/login.php`
+- **1-Click DB Setup & Importer:** `https://the-online-id-generator-system.onrender.com/db_setup.php`
+- **Database Health Check (JSON):** `https://the-online-id-generator-system.onrender.com/db_setup.php?health=1`
 
 ### Default Admin Credentials
 - **Username:** `admin`

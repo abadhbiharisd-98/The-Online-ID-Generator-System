@@ -13,15 +13,22 @@ DirectorySlash Off
     RewriteCond %{HTTP_HOST} ^(.+?)(?::10000)?$
     RewriteRule ^ - [E=CLEAN_HOST:%1]
 
-    # Smart port-stripping trailing slash redirect for admin subdirectories
+    # Redirect /admin (without trailing slash) cleanly without :10000
+    RewriteCond %{REQUEST_URI} ^/admin$
+    RewriteRule ^ %{ENV:PROTO}://%{ENV:CLEAN_HOST}/admin/ [R=301,L]
+
+    # Serve /admin/ directly via index.php
+    RewriteRule ^$ index.php [L]
+
+    # Smart port-stripping trailing slash redirect for other subdirectories under /admin/
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteCond %{REQUEST_URI} !/$
-    RewriteRule ^(.*)$ %{ENV:PROTO}://%{ENV:CLEAN_HOST}/admin/$1/ [R=301,L]
+    RewriteRule ^(.+)$ %{ENV:PROTO}://%{ENV:CLEAN_HOST}/admin/$1/ [R=301,L]
 
     # Serve directory index.php internally
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteCond %{REQUEST_FILENAME}/index.php -f
-    RewriteRule ^(.*)/$ $1/index.php [L]
+    RewriteRule ^(.+)/$ $1/index.php [L]
 
     # Fallback inside admin/
     RewriteCond %{REQUEST_FILENAME} !-f

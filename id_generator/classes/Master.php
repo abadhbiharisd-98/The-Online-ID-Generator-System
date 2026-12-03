@@ -22,10 +22,22 @@ Class Master extends DBConnection {
 			exit;
 		}
 	}
+	function ensure_image_data_column($table) {
+		if (!$this->conn || !($this->conn instanceof mysqli)) {
+			return false;
+		}
+		$tblEsc = $this->conn->real_escape_string($table);
+		$chk = @$this->conn->query("SHOW COLUMNS FROM `{$tblEsc}` LIKE 'image_data'");
+		if ($chk && $chk instanceof mysqli_result && $chk->num_rows > 0) {
+			return true;
+		}
+		return (bool) @$this->conn->query("ALTER TABLE `{$tblEsc}` ADD COLUMN `image_data` LONGTEXT NULL");
+	}
 	function save_template(){
 		if (!$this->conn || !($this->conn instanceof mysqli)) {
 			return json_encode(array('status' => 'failed', 'error' => 'Database connection unavailable'));
 		}
+		$this->ensure_image_data_column('id_format');
 		extract($_POST);
 		$data = "";
 		foreach($_POST as $k =>$v){
@@ -46,9 +58,8 @@ Class Master extends DBConnection {
 		if($save){
 			$tid = empty($id) ? $this->conn->insert_id : $id ;
 			$img_src = 'uploads/templates/template_'.$tid.'.png';
-			$this->conn->query("UPDATE `id_format` set `img_src` = '{$img_src}' where id = '{$tid}' ");
-			if ($err = $this->capture_err()) return $err;
 			$parts = explode(',', isset($template_image) ? $template_image : '');
+			$image_data_val = '';
 			if (isset($parts[1])) {
 				$decoded = base64_decode(str_replace(' ','+',$parts[1]));
 				$img = @imagecreatefromstring($decoded);
@@ -63,8 +74,14 @@ Class Master extends DBConnection {
 						@mkdir(base_app.'uploads/templates', 0775, true);
 					}
 					imagepng($img,base_app.$img_src);
+					if (is_file(base_app.$img_src)) {
+						$image_data_val = 'data:image/png;base64,' . base64_encode(file_get_contents(base_app.$img_src));
+					}
 				}
 			}
+			$img_data_esc = $this->conn->real_escape_string($image_data_val);
+			$this->conn->query("UPDATE `id_format` set `img_src` = '{$img_src}'".($image_data_val !== '' ? ", `image_data` = '{$img_data_esc}'" : "")." where id = '{$tid}' ");
+			if ($err = $this->capture_err()) return $err;
 			$resp['status'] = 'success';
 			if(empty($id))
 			$this->settings->set_flashdata('success',' ID Format Successfully saved.');
@@ -96,7 +113,14 @@ Class Master extends DBConnection {
 		if (!$this->conn || !($this->conn instanceof mysqli)) {
 			return json_encode(array('status' => 'failed', 'error' => 'Database connection unavailable'));
 		}
+		$this->ensure_image_data_column('generated_id');
 		extract($_POST);
+		$nameClean = preg_replace('/[^a-zA-Z0-9_-]/', '', isset($name) ? trim($name) : '');
+		if ($nameClean === '') {
+			return json_encode(array('status' => 'failed', 'msg' => 'Please enter a valid alphanumeric file name.'));
+		}
+		$_POST['name'] = $nameClean;
+		$name = $nameClean;
 		$data = "";
 		foreach($_POST as $k =>$v){
 			if(!in_array($k,array('id','id_ss'))){
@@ -105,7 +129,7 @@ Class Master extends DBConnection {
 				$data .= " `{$k}`='{$v}' ";
 			}
 		}
-		$nameEsc = $this->conn->real_escape_string(isset($name) ? trim($name) : '');
+		$nameEsc = $this->conn->real_escape_string($name);
 		$idInt = !empty($id) ? (int)$id : 0;
 		$check_qry = @$this->conn->query("SELECT * FROM `generated_id` where `name` = '{$nameEsc}' ".($idInt > 0 ? " and id != {$idInt} " : "")." ");
 		if($this->capture_err())
@@ -135,23 +159,28 @@ Class Master extends DBConnection {
 				}
 			}
 			if($this->capture_err()) return $this->capture_err();
-			if(!empty($old_file) && is_file(base_app.$old_file)){
-				unlink(base_app.$old_file);
-			}
 			
 			$parts = explode(',', isset($id_ss) ? $id_ss : '');
+			$image_data_val = '';
 			if (isset($parts[1])) {
 				$decoded = base64_decode(str_replace(' ','+',$parts[1]));
 				$img = @imagecreatefromstring($decoded);
 				if ($img !== false) {
+					if(!empty($old_file) && $old_file !== $img_src && is_file(base_app.$old_file)){
+						@unlink(base_app.$old_file);
+					}
 					if (!is_dir(base_app.'uploads/generated')) {
 						@mkdir(base_app.'uploads/generated', 0775, true);
 					}
 					imagepng($img,base_app.$img_src);
+					if (is_file(base_app.$img_src)) {
+						$image_data_val = 'data:image/png;base64,' . base64_encode(file_get_contents(base_app.$img_src));
+					}
 				}
 			}
 			$img_src_esc = $this->conn->real_escape_string($img_src);
-			$this->conn->query("UPDATE `generated_id` set image_path = '{$img_src_esc}' where id = '{$gid}' ");
+			$img_data_esc = $this->conn->real_escape_string($image_data_val);
+			$this->conn->query("UPDATE `generated_id` set image_path = '{$img_src_esc}'".($image_data_val !== '' ? ", image_data = '{$img_data_esc}'" : "")." where id = '{$gid}' ");
 			if($this->capture_err()) return $this->capture_err();
 			
 			$resp['status'] = 'success';

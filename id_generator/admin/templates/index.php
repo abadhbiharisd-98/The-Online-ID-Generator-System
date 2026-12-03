@@ -33,7 +33,19 @@
 			?>
 				<div class="col p-1">
 						<div class="card">
-							<img src="<?php echo validate_image('uploads/templates/template_'.$row['id'].'.png') ?>" alt="" class="img-top img-template img-fluid">
+							<?php
+							$tplRel = 'uploads/templates/template_'.$row['id'].'.png';
+							$tplImgUrl = validate_image($tplRel);
+							if (!is_file(base_app . $tplRel) && !empty($row['image_data']) && strpos($row['image_data'], 'data:image/') === 0) {
+								$parts = explode(',', $row['image_data'], 2);
+								if (isset($parts[1]) && ($bin = base64_decode($parts[1])) !== false) {
+									if (!is_dir(base_app . 'uploads/templates')) @mkdir(base_app . 'uploads/templates', 0775, true);
+									@file_put_contents(base_app . $tplRel, $bin);
+								}
+								$tplImgUrl = is_file(base_app . $tplRel) ? (base_url . $tplRel) : $row['image_data'];
+							}
+							?>
+							<img src="<?php echo htmlspecialchars($tplImgUrl) ?>" alt="" class="img-top img-template img-fluid">
 							<div class="card-body">
 								<a href="<?php echo base_url ?>admin/index.php?page=templates/manage_template&id=<?php echo $row['id'] ?>">
 									<h5><?php echo $row['name'] ?></h5>

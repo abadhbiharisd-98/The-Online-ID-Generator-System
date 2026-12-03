@@ -131,11 +131,16 @@ if(isset($_GET['id']) && isset($conn) && $conn instanceof mysqli){
 		var _this = $(this)
 		start_loader()
 		var wait_until =  new Promise((resolve, reject) => {
-				html2canvas(document.getElementById('id-card-field')).then(function(canvas) {
-					// console.log(canvas.toDataURL('image/png'))
+				var targetEl = document.getElementById('id-card-field');
+				if(!targetEl){
+					reject('ID preview card not found');
+					return;
+				}
+				html2canvas(targetEl).then(function(canvas) {
 					$('[name="id_ss"]').val(canvas.toDataURL('image/png'))
-				resolve();
-					// document.getElementById('preview').appendChild(canvas);
+					resolve();
+				}).catch(function(err){
+					reject(err);
 				});
 			});
 		wait_until.then(function(){
@@ -188,6 +193,10 @@ if(isset($_GET['id']) && isset($conn) && $conn instanceof mysqli){
                 end_loader()
 			}
 		})
+	}).catch(function(err){
+		console.log(err);
+		alert_toast("Failed to capture ID preview.",'error');
+		end_loader();
 	})
 	})
 		
